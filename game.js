@@ -1067,11 +1067,11 @@
 
     ctx.fillStyle = "#93b0c4";
     ctx.font = "12px Segoe UI, sans-serif";
-    ctx.fillText("LENS FOCUS", WIDTH - 304, 62);
+    ctx.fillText(`LENS FOCUS  •  ${muted ? "MUTED [M]" : "SOUND ON [M]"}`, WIDTH - 304, 62);
     ctx.fillStyle = "rgba(255,255,255,0.12)";
-    ctx.fillRect(WIDTH - 215, 52, 175, 10);
+    ctx.fillRect(WIDTH - 135, 52, 95, 10);
     ctx.fillStyle = capstan.focusing ? "#fff3b0" : "#ffd166";
-    ctx.fillRect(WIDTH - 215, 52, 175 * (capstan.focus / 100), 10);
+    ctx.fillRect(WIDTH - 135, 52, 95 * (capstan.focus / 100), 10);
 
     // Chain & Ratchet Status pill
     const anc = ANCHORS[selectedAnchorIdx];

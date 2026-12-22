@@ -971,10 +971,11 @@
   function drawSeaFog() {
     if (currentLevel < 2) return;
 
+    const fogScale = currentLevel >= 3 ? 1.45 : 1.0;
     const fogBands = [
-      { y: 455, h: 75, speed: 18, alpha: 0.22 },
-      { y: 525, h: 90, speed: -14, alpha: 0.28 },
-      { y: 605, h: 85, speed: 24, alpha: 0.24 },
+      { y: 455, h: 75, speed: 18, alpha: 0.22 * fogScale },
+      { y: 525, h: 90, speed: -14, alpha: 0.28 * fogScale },
+      { y: 605, h: 85, speed: 24, alpha: 0.24 * fogScale },
     ];
 
     for (let i = 0; i < fogBands.length; i++) {
@@ -1092,6 +1093,15 @@
       ctx.font = "bold 14px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(objText, WIDTH / 2, 40);
+    } else if (currentLevel >= 3) {
+      ctx.fillStyle = "rgba(7, 19, 30, 0.85)";
+      ctx.fillRect(WIDTH / 2 - 270, 18, 540, 34);
+      ctx.strokeStyle = "#8ecae6";
+      ctx.strokeRect(WIDTH / 2 - 270, 18, 540, 34);
+      ctx.fillStyle = "#8ecae6";
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("LEVEL 3+: Dense Fog & Gale Currents  •  Shift+Click to Reposition Anchors", WIDTH / 2, 40);
     }
   }
 

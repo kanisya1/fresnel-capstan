@@ -85,6 +85,9 @@
     { id: 3, name: "Outer Reef", x: 580, y: 560 },
   ];
   let selectedAnchorIdx = 1;
+  let ratchetEngaged = true;
+  let chainStatusText = "ENGAGED";
+  let lastWarningTime = 0;
 
   // Web Audio synthesizer
   let audioCtx = null;
@@ -372,17 +375,30 @@
       barge.bobPhase += dt * 2.2;
       barge.tilt = Math.sin(barge.bobPhase * 0.7) * 0.035;
 
-      // Hauling force: turning the capstan or focusing the beam reels the barge toward the harbor dock
+      // Hauling force: requires ratchet engaged + capstan rotation or focus
       const haulingActive = Math.abs(capstan.angularVel) > 0.2 || capstan.focusing;
       const weightFactor = 120 / barge.weight;
       if (haulingActive && !barge.docked) {
-        const pull = (capstan.focusing ? 68 : 38) * weightFactor;
-        barge.vx = -pull;
-        barge.tension = Math.min(1, barge.tension + dt * 2.5);
+        if (ratchetEngaged) {
+          const pull = (capstan.focusing ? 72 : 42) * weightFactor;
+          barge.vx = -pull;
+          barge.tension = Math.min(1, barge.tension + dt * 2.5);
+          chainStatusText = capstan.focusing ? "HAULING (BOOST)" : "HAULING";
+        } else {
+          barge.vx = Math.min(16, barge.vx + 20 * dt);
+          barge.tension = Math.max(0, barge.tension - dt * 2.5);
+          chainStatusText = "DISENGAGED";
+          if (elapsed - lastWarningTime > 1.8) {
+            lastWarningTime = elapsed;
+            addFloatingText(LIGHTHOUSE.x + 60, LIGHTHOUSE.baseY - 60, "ENGAGE RATCHET (R)!", "#ff6b6b");
+            playTone(160, 0.14, "sawtooth", 0.06);
+          }
+        }
       } else {
         // Gentle sea drift back if not actively hauling
         barge.vx = Math.min(14, barge.vx + 18 * dt);
         barge.tension = Math.max(0, barge.tension - dt * 2.0);
+        chainStatusText = ratchetEngaged ? "ENGAGED" : "RELEASED";
       }
 
       barge.x = Math.max(barge.dockX, Math.min(1120, barge.x + barge.vx * dt));
@@ -913,6 +929,22 @@
     ctx.fillRect(WIDTH - 215, 52, 175, 10);
     ctx.fillStyle = capstan.focusing ? "#fff3b0" : "#ffd166";
     ctx.fillRect(WIDTH - 215, 52, 175 * (capstan.focus / 100), 10);
+
+    // Chain & Ratchet Status pill
+    const anc = ANCHORS[selectedAnchorIdx];
+    const tensionPct = barge ? Math.round(barge.tension * 100) : 0;
+    ctx.fillStyle = "rgba(7, 19, 30, 0.78)";
+    ctx.fillRect(20, 80, 420, 30);
+    ctx.strokeStyle = ratchetEngaged ? "rgba(112, 224, 0, 0.5)" : "rgba(255, 107, 107, 0.5)";
+    ctx.strokeRect(20, 80, 420, 30);
+    ctx.fillStyle = ratchetEngaged ? "#70e000" : "#ff6b6b";
+    ctx.font = "bold 13px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `CHAIN #${anc.id} (${anc.name})  •  ${chainStatusText}  •  TENSION ${tensionPct}%  [R: Toggle]`,
+      32,
+      100
+    );
   }
 
   function drawButtons() {
@@ -1100,6 +1132,16 @@
         selectedAnchorIdx = (selectedAnchorIdx + 1) % ANCHORS.length;
       } else if (e.code === "KeyQ") {
         selectedAnchorIdx = (selectedAnchorIdx - 1 + ANCHORS.length) % ANCHORS.length;
+      } else if (e.code === "KeyR" || e.code === "KeyF") {
+        ratchetEngaged = !ratchetEngaged;
+        const anc = ANCHORS[selectedAnchorIdx];
+        addFloatingText(
+          anc.x,
+          anc.y - 20,
+          ratchetEngaged ? `RATCHET ENGAGED (#${anc.id})` : `CHAIN RELEASED (#${anc.id})`,
+          ratchetEngaged ? "#70e000" : "#8ecae6"
+        );
+        playTone(ratchetEngaged ? 520 : 280, 0.1, "triangle", 0.08);
       }
     }
   });

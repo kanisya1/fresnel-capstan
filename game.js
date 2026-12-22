@@ -41,6 +41,8 @@
   let elapsed = 0;
   let score = 0;
   let highScore = Number(localStorage.getItem("g1167_highscore") || 0);
+  let unlockedLevel = Number(localStorage.getItem("g1167_unlocked") || 1);
+  let bargeSpawnTimeout = null;
   let lives = 3;
   let wave = 1;
   let currentLevel = 1;
@@ -146,6 +148,10 @@
   }
 
   function startNewGame(levelIdx = selectedLevelIdx) {
+    if (bargeSpawnTimeout) {
+      clearTimeout(bargeSpawnTimeout);
+      bargeSpawnTimeout = null;
+    }
     const lvl = LEVELS[levelIdx] || LEVELS[0];
     score = 0;
     lives = 3;
@@ -155,6 +161,7 @@
     shipsGuided = 0;
     combo = 0;
     screenShake = 0;
+    lastWarningTime = 0;
     ships = [];
     particles = [];
     floatingTexts = [];
@@ -277,19 +284,26 @@
       ];
     }
     if (gameState === STATE.LEVEL_SELECT) {
-      const btns = LEVELS.map((lvl, idx) => ({
-        id: `lvl_${idx}`,
-        label: `SECTOR ${idx + 1}: ${lvl.name.toUpperCase()}`,
-        sub: lvl.desc,
-        x: WIDTH / 2 - 220,
-        y: 235 + idx * 78,
-        w: 440,
-        h: 64,
-        action: () => {
-          selectedLevelIdx = idx;
-          startNewGame(idx);
-        },
-      }));
+      const btns = LEVELS.map((lvl, idx) => {
+        const locked = idx + 1 > unlockedLevel;
+        return {
+          id: `lvl_${idx}`,
+          label: locked ? `SECTOR ${idx + 1}: LOCKED` : `SECTOR ${idx + 1}: ${lvl.name.toUpperCase()}`,
+          sub: locked ? "Complete previous sector to unlock" : lvl.desc,
+          x: WIDTH / 2 - 220,
+          y: 235 + idx * 78,
+          w: 440,
+          h: 64,
+          action: () => {
+            if (locked) {
+              playTone(150, 0.12, "sawtooth", 0.06);
+              return;
+            }
+            selectedLevelIdx = idx;
+            startNewGame(idx);
+          },
+        };
+      });
       btns.push({
         id: "back",
         label: "BACK TO MENU",
@@ -479,16 +493,22 @@
           addFloatingText(WIDTH / 2, 180, "LEVEL 1 COMPLETE! ADVANCING TO LEVEL 2", "#70e000");
           currentLevel = 2;
           wave = 2;
+          unlockedLevel = Math.max(unlockedLevel, 2);
+          localStorage.setItem("g1167_unlocked", String(unlockedLevel));
           oceanCurrent.timer = 8;
         } else if (currentLevel === 2) {
           addFloatingText(WIDTH / 2, 180, "LEVEL 2 COMPLETE! ADVANCING TO LEVEL 3", "#70e000");
           currentLevel = 3;
           wave = 3;
+          unlockedLevel = Math.max(unlockedLevel, 3);
+          localStorage.setItem("g1167_unlocked", String(unlockedLevel));
           oceanCurrent.timer = 7;
         } else if (currentLevel === 3) {
           addFloatingText(WIDTH / 2, 180, "LEVEL 3 COMPLETE! FINAL STAGE: LEVEL 4", "#ffd166");
           currentLevel = 4;
           wave = 4;
+          unlockedLevel = Math.max(unlockedLevel, 4);
+          localStorage.setItem("g1167_unlocked", String(unlockedLevel));
           level4BargesRemaining = 3;
           oceanCurrent.timer = 6;
         } else if (currentLevel === 4) {
@@ -505,7 +525,8 @@
         }
         spawnParticles(barge.x, barge.y - 10, "#70e000", 16);
         playTone(659.25, 0.2, "triangle", 0.1);
-        setTimeout(() => {
+        bargeSpawnTimeout = setTimeout(() => {
+          bargeSpawnTimeout = null;
           if (gameState === STATE.PLAYING) spawnBarge();
         }, 900);
       }

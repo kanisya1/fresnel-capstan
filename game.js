@@ -80,9 +80,9 @@
   ];
 
   const ANCHORS = [
-    { id: 1, name: "North Shoal", x: 385, y: 485 },
-    { id: 2, name: "Harbor Pier", x: 445, y: 660 },
-    { id: 3, name: "Outer Reef", x: 580, y: 560 },
+    { id: 1, name: "North Shoal", x: 385, y: 485, stability: 0.85 },
+    { id: 2, name: "Harbor Pier", x: 445, y: 660, stability: 1.0 },
+    { id: 3, name: "Outer Reef", x: 580, y: 560, stability: 0.72 },
   ];
   let selectedAnchorIdx = 1;
   let ratchetEngaged = true;
@@ -377,15 +377,18 @@
 
       // Hauling force: requires ratchet engaged + capstan rotation or focus
       const haulingActive = Math.abs(capstan.angularVel) > 0.2 || capstan.focusing;
-      const weightFactor = 120 / barge.weight;
+      const resistance = barge.weight / 120;
+      const stability = ANCHORS[selectedAnchorIdx].stability;
+      let targetVx = 8; // gentle seaward drift when idle
+
       if (haulingActive && !barge.docked) {
         if (ratchetEngaged) {
-          const pull = (capstan.focusing ? 72 : 42) * weightFactor;
-          barge.vx = -pull;
+          const basePull = capstan.focusing ? 78 : 46;
+          targetVx = -(basePull * stability) / resistance;
           barge.tension = Math.min(1, barge.tension + dt * 2.5);
           chainStatusText = capstan.focusing ? "HAULING (BOOST)" : "HAULING";
         } else {
-          barge.vx = Math.min(16, barge.vx + 20 * dt);
+          targetVx = 16;
           barge.tension = Math.max(0, barge.tension - dt * 2.5);
           chainStatusText = "DISENGAGED";
           if (elapsed - lastWarningTime > 1.8) {
@@ -395,11 +398,12 @@
           }
         }
       } else {
-        // Gentle sea drift back if not actively hauling
-        barge.vx = Math.min(14, barge.vx + 18 * dt);
         barge.tension = Math.max(0, barge.tension - dt * 2.0);
         chainStatusText = ratchetEngaged ? "ENGAGED" : "RELEASED";
       }
+
+      // Smooth velocity interpolation
+      barge.vx += (targetVx - barge.vx) * Math.min(1, dt * 6);
 
       barge.x = Math.max(barge.dockX, Math.min(1120, barge.x + barge.vx * dt));
 
@@ -825,6 +829,13 @@
     ctx.font = "bold 11px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${barge.weight}T`, 0, -31);
+
+    // Haul movement progress bar
+    const progress = Math.max(0, Math.min(1, (1060 - barge.x) / (1060 - barge.dockX)));
+    ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+    ctx.fillRect(-40, 22, 80, 6);
+    ctx.fillStyle = "#70e000";
+    ctx.fillRect(-40, 22, 80 * progress, 6);
 
     ctx.restore();
   }

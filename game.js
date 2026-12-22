@@ -68,6 +68,7 @@
   let stars = [];
   let clouds = [];
   let ships = [];
+  let barge = null;
   let particles = [];
   let floatingTexts = [];
   let spawnTimer = 1.5;
@@ -139,8 +140,26 @@
     capstan.angularVel = 0;
     capstan.focus = 100;
     capstan.focusing = false;
+    spawnBarge();
     gameState = STATE.PLAYING;
     playTone(440, 0.12, "triangle", 0.08);
+  }
+
+  function spawnBarge() {
+    const weights = [120, 180, 240];
+    const w = weights[Math.min(weights.length - 1, Math.floor((wave - 1) / 2))];
+    barge = {
+      x: 1060,
+      y: 615,
+      vx: 0,
+      vy: 0,
+      weight: w,
+      bobPhase: 0,
+      tilt: 0,
+      docked: false,
+      dockX: 465,
+      tension: 0,
+    };
   }
 
   function spawnShip() {
@@ -340,6 +359,43 @@
 
     capstan.beamSpread = capstan.focusing ? 0.13 : 0.22;
     const guideMultiplier = capstan.focusing ? 2.1 : 1.0;
+
+    // Update Heavy Barge & Capstan Hauling Mechanics
+    if (barge) {
+      barge.bobPhase += dt * 2.2;
+      barge.tilt = Math.sin(barge.bobPhase * 0.7) * 0.035;
+
+      // Hauling force: turning the capstan or focusing the beam reels the barge toward the harbor dock
+      const haulingActive = Math.abs(capstan.angularVel) > 0.2 || capstan.focusing;
+      const weightFactor = 120 / barge.weight;
+      if (haulingActive && !barge.docked) {
+        const pull = (capstan.focusing ? 68 : 38) * weightFactor;
+        barge.vx = -pull;
+        barge.tension = Math.min(1, barge.tension + dt * 2.5);
+      } else {
+        // Gentle sea drift back if not actively hauling
+        barge.vx = Math.min(14, barge.vx + 18 * dt);
+        barge.tension = Math.max(0, barge.tension - dt * 2.0);
+      }
+
+      barge.x = Math.max(barge.dockX, Math.min(1120, barge.x + barge.vx * dt));
+
+      if (barge.x <= barge.dockX + 4 && !barge.docked) {
+        barge.docked = true;
+        const bonus = barge.weight * 2;
+        score += bonus;
+        if (score > highScore) {
+          highScore = score;
+          localStorage.setItem("g1167_highscore", String(highScore));
+        }
+        addFloatingText(barge.x, barge.y - 45, `+${bonus} BARGE DOCKED!`, "#70e000");
+        spawnParticles(barge.x, barge.y - 10, "#70e000", 16);
+        playTone(659.25, 0.2, "triangle", 0.1);
+        setTimeout(() => {
+          if (gameState === STATE.PLAYING) spawnBarge();
+        }, 900);
+      }
+    }
 
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
@@ -643,6 +699,67 @@
     ctx.restore();
   }
 
+  function drawBarge() {
+    if (!barge) return;
+    const bobY = barge.y + Math.sin(barge.bobPhase) * 3.5;
+
+    // Capstan-to-Barge hauling cable
+    const capX = LIGHTHOUSE.x + 16;
+    const capY = LIGHTHOUSE.baseY - 36;
+    const bowX = barge.x - 48;
+    const bowY = bobY - 4;
+    ctx.save();
+    ctx.strokeStyle = barge.tension > 0.3 ? "#ffd166" : "rgba(201, 154, 73, 0.65)";
+    ctx.lineWidth = barge.tension > 0.3 ? 2.5 : 1.8;
+    ctx.beginPath();
+    ctx.moveTo(capX, capY);
+    const sag = (1 - barge.tension) * 26;
+    ctx.quadraticCurveTo((capX + bowX) / 2, (capY + bowY) / 2 + sag, bowX, bowY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Barge hull & cargo
+    ctx.save();
+    ctx.translate(barge.x, bobY);
+    ctx.rotate(barge.tilt);
+
+    // Hull
+    ctx.fillStyle = "#3d405b";
+    ctx.beginPath();
+    ctx.moveTo(-52, -4);
+    ctx.lineTo(52, -4);
+    ctx.lineTo(42, 16);
+    ctx.lineTo(-44, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#e07a5f";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Cargo crates based on weight
+    const crateCount = barge.weight >= 240 ? 3 : barge.weight >= 180 ? 2 : 1;
+    ctx.fillStyle = "#c99a49";
+    for (let i = 0; i < crateCount; i++) {
+      ctx.fillRect(-34 + i * 24, -20, 20, 16);
+      ctx.strokeStyle = "#5c3d1e";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-34 + i * 24, -20, 20, 16);
+    }
+
+    // Weight indicator badge
+    ctx.fillStyle = "rgba(7, 19, 30, 0.85)";
+    ctx.fillRect(-26, -44, 52, 18);
+    ctx.strokeStyle = "#ffd166";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-26, -44, 52, 18);
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${barge.weight}T`, 0, -31);
+
+    ctx.restore();
+  }
+
   function drawShips() {
     for (const s of ships) {
       const bobY = s.y + Math.sin(s.bobPhase) * 3;
@@ -849,6 +966,7 @@
     drawCoastAndLighthouse();
 
     if (gameState === STATE.PLAYING || gameState === STATE.PAUSED || gameState === STATE.GAMEOVER) {
+      drawBarge();
       drawShips();
       drawParticlesAndText();
       drawHUD();

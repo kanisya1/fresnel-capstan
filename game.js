@@ -331,7 +331,7 @@
     if (gameState === STATE.GAMEOVER || gameState === STATE.VICTORY) {
       const bx = WIDTH / 2 - 140;
       return [
-        { id: "restart", label: "PLAY AGAIN", x: bx, y: 390, w: 280, h: 54, action: () => startNewGame(selectedLevelIdx) },
+        { id: "retry", label: "RETRY LEVEL", x: bx, y: 390, w: 280, h: 54, action: () => startNewGame(Math.min(LEVELS.length - 1, currentLevel - 1)) },
         { id: "menu", label: "MAIN MENU", x: bx, y: 460, w: 280, h: 54, action: () => { gameState = STATE.MENU; menuFocusIdx = 0; } },
       ];
     }
@@ -356,7 +356,7 @@
       return;
     }
 
-    if (gameState === STATE.PAUSED || gameState === STATE.GAMEOVER) {
+    if (gameState === STATE.PAUSED || gameState === STATE.GAMEOVER || gameState === STATE.VICTORY) {
       activeButtons = getButtonsForState();
       return;
     }
@@ -1211,7 +1211,7 @@
       ctx.fillText("COASTLINE BREACHED", WIDTH / 2, 235);
       ctx.fillStyle = "#e8f1f5";
       ctx.font = "22px Segoe UI, sans-serif";
-      ctx.fillText(`Final Score: ${score}   •   Vessels Guided: ${shipsGuided}`, WIDTH / 2, 290);
+      ctx.fillText(`Level ${currentLevel} Failed  •  Score: ${score}  •  Guided: ${shipsGuided}`, WIDTH / 2, 290);
       drawButtons();
     } else if (gameState === STATE.VICTORY) {
       ctx.fillStyle = "#70e000";
@@ -1219,7 +1219,7 @@
       ctx.fillText("HARBOR SECURED — VICTORY!", WIDTH / 2, 235);
       ctx.fillStyle = "#e8f1f5";
       ctx.font = "22px Segoe UI, sans-serif";
-      ctx.fillText(`Final Score: ${score}   •   Vessels Guided: ${shipsGuided}`, WIDTH / 2, 290);
+      ctx.fillText(`All 4 Levels Complete  •  Final Score: ${score}  •  Guided: ${shipsGuided}`, WIDTH / 2, 290);
       drawButtons();
     }
   }

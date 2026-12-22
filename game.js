@@ -22,6 +22,7 @@
     PLAYING: "playing",
     PAUSED: "paused",
     GAMEOVER: "gameover",
+    VICTORY: "victory",
   };
 
   const LEVELS = [
@@ -43,6 +44,7 @@
   let lives = 3;
   let wave = 1;
   let currentLevel = 1;
+  let level4BargesRemaining = 3;
   let shipsGuided = 0;
   let combo = 0;
   let screenShake = 0;
@@ -149,6 +151,7 @@
     lives = 3;
     wave = lvl.wave;
     currentLevel = levelIdx + 1;
+    level4BargesRemaining = 3;
     shipsGuided = 0;
     combo = 0;
     screenShake = 0;
@@ -258,7 +261,8 @@
       state === STATE.LEVEL_SELECT ||
       state === STATE.INSTRUCTIONS ||
       state === STATE.PAUSED ||
-      state === STATE.GAMEOVER
+      state === STATE.GAMEOVER ||
+      state === STATE.VICTORY
     );
   }
 
@@ -324,10 +328,10 @@
         { id: "menu", label: "MAIN MENU", x: bx, y: 446, w: 280, h: 52, action: () => { gameState = STATE.MENU; menuFocusIdx = 0; } },
       ];
     }
-    if (gameState === STATE.GAMEOVER) {
+    if (gameState === STATE.GAMEOVER || gameState === STATE.VICTORY) {
       const bx = WIDTH / 2 - 140;
       return [
-        { id: "restart", label: "RESTART", x: bx, y: 390, w: 280, h: 54, action: () => startNewGame(selectedLevelIdx) },
+        { id: "restart", label: "PLAY AGAIN", x: bx, y: 390, w: 280, h: 54, action: () => startNewGame(selectedLevelIdx) },
         { id: "menu", label: "MAIN MENU", x: bx, y: 460, w: 280, h: 54, action: () => { gameState = STATE.MENU; menuFocusIdx = 0; } },
       ];
     }
@@ -481,6 +485,21 @@
           currentLevel = 3;
           wave = 3;
           oceanCurrent.timer = 7;
+        } else if (currentLevel === 3) {
+          addFloatingText(WIDTH / 2, 180, "LEVEL 3 COMPLETE! FINAL STAGE: LEVEL 4", "#ffd166");
+          currentLevel = 4;
+          wave = 4;
+          level4BargesRemaining = 3;
+          oceanCurrent.timer = 6;
+        } else if (currentLevel === 4) {
+          level4BargesRemaining -= 1;
+          if (level4BargesRemaining <= 0) {
+            gameState = STATE.VICTORY;
+            menuFocusIdx = 0;
+            playTone(783.99, 0.35, "triangle", 0.12);
+            return;
+          }
+          addFloatingText(barge.x, barge.y - 45, `BARGE DOCKED! ${level4BargesRemaining} LEFT`, "#70e000");
         } else {
           addFloatingText(barge.x, barge.y - 45, `+${bonus} BARGE DOCKED!`, "#70e000");
         }
@@ -1190,6 +1209,14 @@
       ctx.fillStyle = "#ff6b6b";
       ctx.font = "bold 48px Segoe UI, sans-serif";
       ctx.fillText("COASTLINE BREACHED", WIDTH / 2, 235);
+      ctx.fillStyle = "#e8f1f5";
+      ctx.font = "22px Segoe UI, sans-serif";
+      ctx.fillText(`Final Score: ${score}   •   Vessels Guided: ${shipsGuided}`, WIDTH / 2, 290);
+      drawButtons();
+    } else if (gameState === STATE.VICTORY) {
+      ctx.fillStyle = "#70e000";
+      ctx.font = "bold 50px Segoe UI, sans-serif";
+      ctx.fillText("HARBOR SECURED — VICTORY!", WIDTH / 2, 235);
       ctx.fillStyle = "#e8f1f5";
       ctx.font = "22px Segoe UI, sans-serif";
       ctx.fillText(`Final Score: ${score}   •   Vessels Guided: ${shipsGuided}`, WIDTH / 2, 290);

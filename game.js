@@ -42,6 +42,7 @@
   let highScore = Number(localStorage.getItem("g1167_highscore") || 0);
   let lives = 3;
   let wave = 1;
+  let currentLevel = 1;
   let shipsGuided = 0;
   let combo = 0;
   let screenShake = 0;
@@ -146,6 +147,7 @@
     score = 0;
     lives = 3;
     wave = lvl.wave;
+    currentLevel = levelIdx + 1;
     shipsGuided = 0;
     combo = 0;
     screenShake = 0;
@@ -153,6 +155,19 @@
     particles = [];
     floatingTexts = [];
     spawnTimer = 0.9;
+
+    if (currentLevel === 1) {
+      oceanCurrent.dir = 1;
+      oceanCurrent.strength = 12;
+      oceanCurrent.force = 12;
+      oceanCurrent.label = "MILD";
+      oceanCurrent.timer = 999;
+      selectedAnchorIdx = 0;
+      ratchetEngaged = false;
+    } else {
+      oceanCurrent.timer = 10;
+      ratchetEngaged = true;
+    }
 
     capstan.angle = 0.15;
     capstan.angularVel = 0;
@@ -446,7 +461,14 @@
           highScore = score;
           localStorage.setItem("g1167_highscore", String(highScore));
         }
-        addFloatingText(barge.x, barge.y - 45, `+${bonus} BARGE DOCKED!`, "#70e000");
+        if (currentLevel === 1) {
+          addFloatingText(WIDTH / 2, 180, "LEVEL 1 COMPLETE! ADVANCING TO LEVEL 2", "#70e000");
+          currentLevel = 2;
+          wave = 2;
+          oceanCurrent.timer = 8;
+        } else {
+          addFloatingText(barge.x, barge.y - 45, `+${bonus} BARGE DOCKED!`, "#70e000");
+        }
         spawnParticles(barge.x, barge.y - 10, "#70e000", 16);
         playTone(659.25, 0.2, "triangle", 0.1);
         setTimeout(() => {
@@ -455,11 +477,13 @@
       }
     }
 
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-      spawnShip();
-      const baseInterval = Math.max(1.3, 3.4 - wave * 0.22);
-      spawnTimer = baseInterval + Math.random() * 1.1;
+    if (currentLevel > 1) {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnShip();
+        const baseInterval = Math.max(1.3, 3.4 - wave * 0.22);
+        spawnTimer = baseInterval + Math.random() * 1.1;
+      }
     }
 
     for (let i = ships.length - 1; i >= 0; i--) {
@@ -754,8 +778,9 @@
     }
     ctx.restore();
 
-    // Connected chains from capstan to anchor nodes
-    for (let i = 0; i < ANCHORS.length; i++) {
+    // Connected chains from capstan to anchor nodes (2 nodes in Level 1, 3 in Level 2+)
+    const activeAnchorCount = currentLevel === 1 ? 2 : ANCHORS.length;
+    for (let i = 0; i < activeAnchorCount; i++) {
       const anc = ANCHORS[i];
       const isSelected = i === selectedAnchorIdx;
       ctx.save();
@@ -1010,6 +1035,21 @@
     ctx.fillStyle = oceanCurrent.dir > 0 ? "#ffb703" : "#8ecae6";
     ctx.font = "bold 13px Segoe UI, sans-serif";
     ctx.fillText(`CURRENT: ${oceanCurrent.label} ${arrow}`, WIDTH - 304, 100);
+
+    // Level 1 guided objective banner
+    if (currentLevel === 1) {
+      const objText = !ratchetEngaged
+        ? "LEVEL 1 OBJECTIVE: Press [R] to Engage Ratchet Chain"
+        : "LEVEL 1 OBJECTIVE: Rotate Capstan (A/D or Mouse) to Haul Barge to Harbor";
+      ctx.fillStyle = "rgba(7, 19, 30, 0.85)";
+      ctx.fillRect(WIDTH / 2 - 260, 18, 520, 34);
+      ctx.strokeStyle = "#ffd166";
+      ctx.strokeRect(WIDTH / 2 - 260, 18, 520, 34);
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 14px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(objText, WIDTH / 2, 40);
+    }
   }
 
   function drawButtons() {

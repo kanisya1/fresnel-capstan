@@ -89,6 +89,14 @@
   let chainStatusText = "ENGAGED";
   let lastWarningTime = 0;
 
+  const oceanCurrent = {
+    dir: 1, // 1 = seaward (right), -1 = harborward (left)
+    strength: 18,
+    force: 18,
+    timer: 11,
+    label: "MODERATE",
+  };
+
   // Web Audio synthesizer
   let audioCtx = null;
   function ensureAudio() {
@@ -370,6 +378,29 @@
     capstan.beamSpread = capstan.focusing ? 0.13 : 0.22;
     const guideMultiplier = capstan.focusing ? 2.1 : 1.0;
 
+    // Update shifting ocean currents
+    oceanCurrent.timer -= dt;
+    if (oceanCurrent.timer <= 0) {
+      oceanCurrent.dir = Math.random() < 0.65 ? 1 : -1;
+      const levels = [
+        { s: 10, label: "LIGHT" },
+        { s: 20, label: "MODERATE" },
+        { s: 32, label: "STRONG" },
+      ];
+      const pick = levels[Math.floor(Math.random() * levels.length)];
+      oceanCurrent.strength = pick.s;
+      oceanCurrent.label = pick.label;
+      oceanCurrent.timer = 10 + Math.random() * 5;
+      addFloatingText(
+        WIDTH / 2,
+        125,
+        `CURRENT SHIFT: ${pick.label} ${oceanCurrent.dir > 0 ? "SEAWARD →" : "← HARBORWARD"}`,
+        "#8ecae6"
+      );
+    }
+    const targetCurrentForce = oceanCurrent.dir * oceanCurrent.strength;
+    oceanCurrent.force += (targetCurrentForce - oceanCurrent.force) * Math.min(1, dt * 2.5);
+
     // Update Heavy Barge & Capstan Hauling Mechanics
     if (barge) {
       barge.bobPhase += dt * 2.2;
@@ -379,12 +410,12 @@
       const haulingActive = Math.abs(capstan.angularVel) > 0.2 || capstan.focusing;
       const resistance = barge.weight / 120;
       const stability = ANCHORS[selectedAnchorIdx].stability;
-      let targetVx = 8; // gentle seaward drift when idle
+      let targetVx = oceanCurrent.force; // ocean current pushes barge
 
       if (haulingActive && !barge.docked) {
         if (ratchetEngaged) {
-          const basePull = capstan.focusing ? 78 : 46;
-          targetVx = -(basePull * stability) / resistance;
+          const basePull = capstan.focusing ? 84 : 50;
+          targetVx = oceanCurrent.force - (basePull * stability) / resistance;
           barge.tension = Math.min(1, barge.tension + dt * 2.5);
           chainStatusText = capstan.focusing ? "HAULING (BOOST)" : "HAULING";
         } else {
@@ -579,6 +610,19 @@
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
+      ctx.stroke();
+    }
+
+    // Animated ocean current flow streaks
+    ctx.strokeStyle = oceanCurrent.dir > 0 ? "rgba(255, 180, 120, 0.22)" : "rgba(112, 224, 0, 0.22)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 10; i++) {
+      const speed = oceanCurrent.force * 2.4;
+      const sx = ((i * 150 + elapsed * speed) % (WIDTH + 120) + (WIDTH + 120)) % (WIDTH + 120) - 60;
+      const sy = 465 + (i % 5) * 46;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 36 * oceanCurrent.dir, sy);
       ctx.stroke();
     }
   }
@@ -956,6 +1000,16 @@
       32,
       100
     );
+
+    // Ocean Current HUD indicator
+    ctx.fillStyle = "rgba(7, 19, 30, 0.78)";
+    ctx.fillRect(WIDTH - 320, 80, 300, 30);
+    ctx.strokeStyle = "rgba(142, 202, 230, 0.45)";
+    ctx.strokeRect(WIDTH - 320, 80, 300, 30);
+    const arrow = oceanCurrent.dir > 0 ? "→ SEAWARD" : "← HARBORWARD";
+    ctx.fillStyle = oceanCurrent.dir > 0 ? "#ffb703" : "#8ecae6";
+    ctx.font = "bold 13px Segoe UI, sans-serif";
+    ctx.fillText(`CURRENT: ${oceanCurrent.label} ${arrow}`, WIDTH - 304, 100);
   }
 
   function drawButtons() {

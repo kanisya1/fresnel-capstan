@@ -79,6 +79,13 @@
     { x: 220, y: 650, r: 38 },
   ];
 
+  const ANCHORS = [
+    { id: 1, name: "North Shoal", x: 385, y: 485 },
+    { id: 2, name: "Harbor Pier", x: 445, y: 660 },
+    { id: 3, name: "Outer Reef", x: 580, y: 560 },
+  ];
+  let selectedAnchorIdx = 1;
+
   // Web Audio synthesizer
   let audioCtx = null;
   function ensureAudio() {
@@ -641,6 +648,20 @@
 
     ctx.fillStyle = "rgba(255, 225, 130, 0.28)";
     ctx.fillRect(lx - 20, ty - 18, 40, 32);
+    // Rotating Fresnel prism facets inside lantern room
+    ctx.save();
+    ctx.translate(lx, ty - 2);
+    ctx.rotate(capstan.wheelRotation * 0.6);
+    ctx.strokeStyle = "#ffd166";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * 14, Math.sin(a) * 10);
+      ctx.stroke();
+    }
+    ctx.restore();
     ctx.strokeStyle = "#c99a49";
     ctx.lineWidth = 2;
     ctx.strokeRect(lx - 20, ty - 18, 40, 32);
@@ -668,6 +689,38 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    // Connected chains from capstan to anchor nodes
+    for (let i = 0; i < ANCHORS.length; i++) {
+      const anc = ANCHORS[i];
+      const isSelected = i === selectedAnchorIdx;
+      ctx.save();
+      ctx.strokeStyle = isSelected ? "#ffd166" : "rgba(147, 176, 196, 0.4)";
+      ctx.lineWidth = isSelected ? 3 : 1.8;
+      ctx.setLineDash([8, 5]);
+      ctx.lineDashOffset = isSelected ? -capstan.wheelRotation * 8 : 0;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(anc.x, anc.y);
+      ctx.stroke();
+      ctx.restore();
+
+      // Anchor node
+      ctx.save();
+      ctx.fillStyle = isSelected ? "#ffd166" : "#1f3a52";
+      ctx.strokeStyle = isSelected ? "#fff3b0" : "#93b0c4";
+      ctx.lineWidth = isSelected ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(anc.x, anc.y, isSelected ? 12 : 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isSelected ? "#07131e" : "#e8f1f5";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(anc.id), anc.x, anc.y + 4);
+      ctx.restore();
+    }
   }
 
   function drawFresnelBeam() {
@@ -1038,6 +1091,16 @@
       }
     } else if (e.code === "KeyM") {
       muted = !muted;
+    } else if (gameState === STATE.PLAYING) {
+      if (e.code === "Digit1") selectedAnchorIdx = 0;
+      else if (e.code === "Digit2") selectedAnchorIdx = 1;
+      else if (e.code === "Digit3") selectedAnchorIdx = 2;
+      else if (e.code === "Tab" || e.code === "KeyE") {
+        e.preventDefault();
+        selectedAnchorIdx = (selectedAnchorIdx + 1) % ANCHORS.length;
+      } else if (e.code === "KeyQ") {
+        selectedAnchorIdx = (selectedAnchorIdx - 1 + ANCHORS.length) % ANCHORS.length;
+      }
     }
   });
 
@@ -1073,13 +1136,23 @@
   canvas.addEventListener("mousedown", (e) => {
     ensureAudio();
     mouse.down = true;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * WIDTH;
+    const my = ((e.clientY - rect.top) / rect.height) * HEIGHT;
+
     if (isMenuScreen(gameState)) {
-      const rect = canvas.getBoundingClientRect();
-      const mx = ((e.clientX - rect.left) / rect.width) * WIDTH;
-      const my = ((e.clientY - rect.top) / rect.height) * HEIGHT;
       for (const btn of activeButtons) {
         if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
           btn.action();
+          break;
+        }
+      }
+    } else if (gameState === STATE.PLAYING) {
+      for (let i = 0; i < ANCHORS.length; i++) {
+        if (Math.hypot(mx - ANCHORS[i].x, my - ANCHORS[i].y) <= 22) {
+          selectedAnchorIdx = i;
+          addFloatingText(ANCHORS[i].x, ANCHORS[i].y - 18, `ANCHOR ${ANCHORS[i].id} LOCKED`, "#ffd166");
+          playTone(480, 0.08, "triangle", 0.07);
           break;
         }
       }

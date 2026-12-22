@@ -84,6 +84,7 @@
     { id: 1, name: "North Shoal", x: 385, y: 485, stability: 0.85 },
     { id: 2, name: "Harbor Pier", x: 445, y: 660, stability: 1.0 },
     { id: 3, name: "Outer Reef", x: 580, y: 560, stability: 0.72 },
+    { id: 4, name: "Deep Channel", x: 690, y: 645, stability: 0.65 },
   ];
   let selectedAnchorIdx = 1;
   let ratchetEngaged = true;
@@ -1274,12 +1275,15 @@
     } else if (gameState === STATE.PLAYING) {
       if (e.code === "Digit1") selectedAnchorIdx = 0;
       else if (e.code === "Digit2") selectedAnchorIdx = 1;
-      else if (e.code === "Digit3") selectedAnchorIdx = 2;
+      else if (e.code === "Digit3" && currentLevel >= 2) selectedAnchorIdx = 2;
+      else if (e.code === "Digit4" && currentLevel >= 2) selectedAnchorIdx = 3;
       else if (e.code === "Tab" || e.code === "KeyE") {
         e.preventDefault();
-        selectedAnchorIdx = (selectedAnchorIdx + 1) % ANCHORS.length;
+        const count = currentLevel === 1 ? 2 : ANCHORS.length;
+        selectedAnchorIdx = (selectedAnchorIdx + 1) % count;
       } else if (e.code === "KeyQ") {
-        selectedAnchorIdx = (selectedAnchorIdx - 1 + ANCHORS.length) % ANCHORS.length;
+        const count = currentLevel === 1 ? 2 : ANCHORS.length;
+        selectedAnchorIdx = (selectedAnchorIdx - 1 + count) % count;
       } else if (e.code === "KeyR" || e.code === "KeyF") {
         ratchetEngaged = !ratchetEngaged;
         const anc = ANCHORS[selectedAnchorIdx];
@@ -1338,7 +1342,18 @@
         }
       }
     } else if (gameState === STATE.PLAYING) {
-      for (let i = 0; i < ANCHORS.length; i++) {
+      if (e.shiftKey && mx >= 340 && mx <= 780 && my >= 450 && my <= 695) {
+        const anc = ANCHORS[selectedAnchorIdx];
+        anc.x = mx;
+        anc.y = my;
+        const dist = Math.hypot(anc.x - LIGHTHOUSE.x, anc.y - (LIGHTHOUSE.baseY - 36));
+        anc.stability = Math.max(0.55, Math.min(1.0, 1.15 - dist / 900));
+        addFloatingText(anc.x, anc.y - 18, `ANCHOR #${anc.id} REPOSITIONED`, "#8ecae6");
+        playTone(400, 0.08, "sine", 0.07);
+        return;
+      }
+      const count = currentLevel === 1 ? 2 : ANCHORS.length;
+      for (let i = 0; i < count; i++) {
         if (Math.hypot(mx - ANCHORS[i].x, my - ANCHORS[i].y) <= 22) {
           selectedAnchorIdx = i;
           addFloatingText(ANCHORS[i].x, ANCHORS[i].y - 18, `ANCHOR ${ANCHORS[i].id} LOCKED`, "#ffd166");

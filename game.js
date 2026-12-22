@@ -967,6 +967,33 @@
     }
   }
 
+  function drawSeaFog() {
+    if (currentLevel < 2) return;
+
+    const fogBands = [
+      { y: 455, h: 75, speed: 18, alpha: 0.22 },
+      { y: 525, h: 90, speed: -14, alpha: 0.28 },
+      { y: 605, h: 85, speed: 24, alpha: 0.24 },
+    ];
+
+    for (let i = 0; i < fogBands.length; i++) {
+      const b = fogBands[i];
+      const offset = ((elapsed * b.speed + i * 260) % 420) - 210;
+      const grad = ctx.createLinearGradient(420, b.y, WIDTH, b.y);
+      grad.addColorStop(0, "rgba(180, 212, 232, 0)");
+      grad.addColorStop(0.25, `rgba(180, 212, 232, ${b.alpha * 0.6})`);
+      grad.addColorStop(0.65, `rgba(195, 224, 240, ${b.alpha})`);
+      grad.addColorStop(1, `rgba(180, 212, 232, ${b.alpha * 0.85})`);
+
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(860 + offset * 0.35, b.y + b.h * 0.5, 480, b.h * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawParticlesAndText() {
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -1173,6 +1200,7 @@
     if (gameState === STATE.PLAYING || gameState === STATE.PAUSED || gameState === STATE.GAMEOVER) {
       drawBarge();
       drawShips();
+      drawSeaFog();
       drawParticlesAndText();
       drawHUD();
     }

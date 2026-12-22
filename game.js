@@ -455,6 +455,22 @@
       ctx.fill();
     }
 
+    // Distant islands on the horizon for layered depth
+    const islands = [
+      { x: 520, y: 432, w: 190, h: 38, color: "#0d2438" },
+      { x: 860, y: 434, w: 250, h: 48, color: "#0a1d2e" },
+      { x: 1150, y: 432, w: 170, h: 32, color: "#0e273d" },
+    ];
+    for (const isl of islands) {
+      ctx.fillStyle = isl.color;
+      ctx.beginPath();
+      ctx.moveTo(isl.x - isl.w / 2, isl.y);
+      ctx.quadraticCurveTo(isl.x - isl.w * 0.15, isl.y - isl.h, isl.x + isl.w * 0.1, isl.y - isl.h * 0.7);
+      ctx.quadraticCurveTo(isl.x + isl.w * 0.35, isl.y - isl.h * 0.4, isl.x + isl.w / 2, isl.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     const seaGrad = ctx.createLinearGradient(0, 430, 0, HEIGHT);
     seaGrad.addColorStop(0, "#0b2b42");
     seaGrad.addColorStop(0.4, "#082032");
@@ -506,6 +522,40 @@
       ctx.beginPath();
       ctx.arc(r.x, r.y + 2, r.r + 5, Math.PI * 1.05, -0.05);
       ctx.stroke();
+    }
+
+    // Harbor & wooden docks along the lower-left cove
+    ctx.fillStyle = "#3b2c20";
+    ctx.fillRect(250, 668, 220, 14);
+    ctx.fillRect(250, 696, 175, 12);
+    // Dock pilings
+    ctx.fillStyle = "#261b12";
+    for (let px = 265; px <= 455; px += 38) {
+      ctx.fillRect(px, 664, 7, 56);
+    }
+    // Harbor lantern post
+    ctx.fillStyle = "#4a5568";
+    ctx.fillRect(458, 636, 4, 34);
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.arc(460, 634, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Channel boundary buoys
+    const buoys = [
+      { x: 355, y: 470 },
+      { x: 355, y: 635 },
+    ];
+    for (const b of buoys) {
+      const bob = Math.sin(elapsed * 2.2 + b.y) * 2.5;
+      ctx.fillStyle = "#e76f51";
+      ctx.beginPath();
+      ctx.arc(b.x, b.y + bob, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(b.x, b.y + bob - 5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     const lx = LIGHTHOUSE.x;

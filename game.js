@@ -180,9 +180,11 @@
 
   function spawnBarge() {
     const weights = [120, 180, 240];
-    const w = weights[Math.min(weights.length - 1, Math.floor((wave - 1) / 2))];
+    const w = currentLevel === 1 ? 120 : weights[Math.min(weights.length - 1, Math.floor((wave - 1) / 2))];
+    const startX = currentLevel >= 2 ? 1180 : 1060;
+    const dockX = currentLevel >= 2 ? 395 : 465;
     barge = {
-      x: 1060,
+      x: startX,
       y: 615,
       vx: 0,
       vy: 0,
@@ -190,7 +192,8 @@
       bobPhase: 0,
       tilt: 0,
       docked: false,
-      dockX: 465,
+      startX,
+      dockX,
       tension: 0,
     };
   }
@@ -397,15 +400,21 @@
     oceanCurrent.timer -= dt;
     if (oceanCurrent.timer <= 0) {
       oceanCurrent.dir = Math.random() < 0.65 ? 1 : -1;
-      const levels = [
-        { s: 10, label: "LIGHT" },
-        { s: 20, label: "MODERATE" },
-        { s: 32, label: "STRONG" },
-      ];
+      const levels = currentLevel >= 2
+        ? [
+            { s: 22, label: "MODERATE" },
+            { s: 32, label: "STRONG" },
+            { s: 42, label: "GALE" },
+          ]
+        : [
+            { s: 10, label: "LIGHT" },
+            { s: 20, label: "MODERATE" },
+            { s: 32, label: "STRONG" },
+          ];
       const pick = levels[Math.floor(Math.random() * levels.length)];
       oceanCurrent.strength = pick.s;
       oceanCurrent.label = pick.label;
-      oceanCurrent.timer = 10 + Math.random() * 5;
+      oceanCurrent.timer = (currentLevel >= 2 ? 7 : 10) + Math.random() * 4;
       addFloatingText(
         WIDTH / 2,
         125,
@@ -466,6 +475,11 @@
           currentLevel = 2;
           wave = 2;
           oceanCurrent.timer = 8;
+        } else if (currentLevel === 2) {
+          addFloatingText(WIDTH / 2, 180, "LEVEL 2 COMPLETE! ADVANCING TO LEVEL 3", "#70e000");
+          currentLevel = 3;
+          wave = 3;
+          oceanCurrent.timer = 7;
         } else {
           addFloatingText(barge.x, barge.y - 45, `+${bonus} BARGE DOCKED!`, "#70e000");
         }
@@ -900,7 +914,8 @@
     ctx.fillText(`${barge.weight}T`, 0, -31);
 
     // Haul movement progress bar
-    const progress = Math.max(0, Math.min(1, (1060 - barge.x) / (1060 - barge.dockX)));
+    const startX = barge.startX || 1060;
+    const progress = Math.max(0, Math.min(1, (startX - barge.x) / (startX - barge.dockX)));
     ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
     ctx.fillRect(-40, 22, 80, 6);
     ctx.fillStyle = "#70e000";

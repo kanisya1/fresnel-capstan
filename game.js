@@ -7,7 +7,6 @@
   const WIDTH = 1280;
   const HEIGHT = 720;
 
-  // Lighthouse & Capstan position on the coastal cliff
   const LIGHTHOUSE = {
     x: 190,
     y: 235,
@@ -16,15 +15,27 @@
     beamOriginY: 222,
   };
 
-  // Game state
   const STATE = {
     MENU: "menu",
+    LEVEL_SELECT: "level_select",
+    INSTRUCTIONS: "instructions",
     PLAYING: "playing",
     PAUSED: "paused",
     GAMEOVER: "gameover",
   };
 
+  const LEVELS = [
+    { wave: 1, name: "Calm Cove", desc: "Gentle tides & steady trawlers", speedMult: 1.0 },
+    { wave: 3, name: "Foggy Shoals", desc: "Faster clippers & tighter intervals", speedMult: 1.18 },
+    { wave: 5, name: "Gale Force", desc: "Heavy freighters & brisk winds", speedMult: 1.35 },
+    { wave: 7, name: "Tempest Reef", desc: "Relentless night traffic", speedMult: 1.55 },
+  ];
+
   let gameState = STATE.MENU;
+  let selectedLevelIdx = 0;
+  let menuFocusIdx = 0;
+  let activeButtons = [];
+
   let lastTime = 0;
   let elapsed = 0;
   let score = 0;
@@ -36,19 +47,16 @@
   let screenShake = 0;
   let muted = false;
 
-  // Capstan & Fresnel lens mechanics
   const capstan = {
-    angle: 0.12, // radians, 0 = right, positive = down-right
-    targetAngle: 0.12,
+    angle: 0.12,
     angularVel: 0,
     wheelRotation: 0,
-    focus: 100, // 0..100
+    focus: 100,
     focusing: false,
-    beamSpread: 0.22, // radians half-angle
+    beamSpread: 0.22,
     beamLength: 1180,
   };
 
-  // Input state
   const keys = Object.create(null);
   const mouse = {
     x: WIDTH * 0.65,
@@ -57,7 +65,6 @@
     down: false,
   };
 
-  // World entities
   let stars = [];
   let clouds = [];
   let ships = [];
@@ -65,14 +72,13 @@
   let floatingTexts = [];
   let spawnTimer = 1.5;
 
-  // Reefs / rocks along the coast
   const REEFS = [
     { x: 255, y: 560, r: 34 },
     { x: 325, y: 615, r: 28 },
     { x: 220, y: 650, r: 38 },
   ];
 
-  // Lightweight Web Audio synthesizer (no external assets)
+  // Web Audio synthesizer
   let audioCtx = null;
   function ensureAudio() {
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
@@ -100,7 +106,7 @@
   }
 
   function initBackdrop() {
-    stars = Array.from({ length: 85 }, () => ({
+    stars = Array.from({ length: 95 }, () => ({
       x: Math.random() * WIDTH,
       y: Math.random() * 340,
       r: Math.random() * 1.6 + 0.5,
@@ -110,28 +116,31 @@
     clouds = Array.from({ length: 6 }, (_, i) => ({
       x: i * 240 + Math.random() * 80,
       y: 65 + Math.random() * 130,
-      w: 150 + Math.random() * 120,
+      w: 160 + Math.random() * 120,
       h: 28 + Math.random() * 18,
       speed: 6 + Math.random() * 8,
     }));
   }
 
-  function resetGame() {
+  function startNewGame(levelIdx = selectedLevelIdx) {
+    const lvl = LEVELS[levelIdx] || LEVELS[0];
     score = 0;
     lives = 3;
-    wave = 1;
+    wave = lvl.wave;
     shipsGuided = 0;
     combo = 0;
     screenShake = 0;
     ships = [];
     particles = [];
     floatingTexts = [];
-    spawnTimer = 1.0;
+    spawnTimer = 0.9;
 
     capstan.angle = 0.15;
     capstan.angularVel = 0;
     capstan.focus = 100;
     capstan.focusing = false;
+    gameState = STATE.PLAYING;
+    playTone(440, 0.12, "triangle", 0.08);
   }
 
   function spawnShip() {
@@ -157,7 +166,6 @@
       guided: false,
       lit: false,
       bobPhase: Math.random() * Math.PI * 2,
-      warned: false,
     });
   }
 
@@ -188,6 +196,88 @@
     return a;
   }
 
+  function isMenuScreen(state) {
+    return (
+      state === STATE.MENU ||
+      state === STATE.LEVEL_SELECT ||
+      state === STATE.INSTRUCTIONS ||
+      state === STATE.PAUSED ||
+      state === STATE.GAMEOVER
+    );
+  }
+
+  function getButtonsForState() {
+    if (gameState === STATE.MENU) {
+      const bx = WIDTH / 2 - 150;
+      return [
+        { id: "play", label: "PLAY", x: bx, y: 295, w: 300, h: 54, action: () => startNewGame(selectedLevelIdx) },
+        { id: "level", label: `LEVEL SELECT  (${LEVELS[selectedLevelIdx].name})`, x: bx, y: 365, w: 300, h: 54, action: () => { gameState = STATE.LEVEL_SELECT; menuFocusIdx = selectedLevelIdx; } },
+        { id: "instructions", label: "INSTRUCTIONS", x: bx, y: 435, w: 300, h: 54, action: () => { gameState = STATE.INSTRUCTIONS; menuFocusIdx = 0; } },
+        { id: "restart", label: "RESTART", x: bx, y: 505, w: 300, h: 54, action: () => startNewGame(0) },
+      ];
+    }
+    if (gameState === STATE.LEVEL_SELECT) {
+      const btns = LEVELS.map((lvl, idx) => ({
+        id: `lvl_${idx}`,
+        label: `SECTOR ${idx + 1}: ${lvl.name.toUpperCase()}`,
+        sub: lvl.desc,
+        x: WIDTH / 2 - 220,
+        y: 235 + idx * 78,
+        w: 440,
+        h: 64,
+        action: () => {
+          selectedLevelIdx = idx;
+          startNewGame(idx);
+        },
+      }));
+      btns.push({
+        id: "back",
+        label: "BACK TO MENU",
+        x: WIDTH / 2 - 130,
+        y: 565,
+        w: 260,
+        h: 48,
+        action: () => {
+          gameState = STATE.MENU;
+          menuFocusIdx = 1;
+        },
+      });
+      return btns;
+    }
+    if (gameState === STATE.INSTRUCTIONS) {
+      return [
+        {
+          id: "back",
+          label: "BACK TO MENU",
+          x: WIDTH / 2 - 140,
+          y: 570,
+          w: 280,
+          h: 50,
+          action: () => {
+            gameState = STATE.MENU;
+            menuFocusIdx = 2;
+          },
+        },
+      ];
+    }
+    if (gameState === STATE.PAUSED) {
+      const bx = WIDTH / 2 - 140;
+      return [
+        { id: "resume", label: "RESUME", x: bx, y: 310, w: 280, h: 52, action: () => { gameState = STATE.PLAYING; } },
+        { id: "restart", label: "RESTART", x: bx, y: 378, w: 280, h: 52, action: () => startNewGame(selectedLevelIdx) },
+        { id: "menu", label: "MAIN MENU", x: bx, y: 446, w: 280, h: 52, action: () => { gameState = STATE.MENU; menuFocusIdx = 0; } },
+      ];
+    }
+    if (gameState === STATE.GAMEOVER) {
+      const bx = WIDTH / 2 - 140;
+      return [
+        { id: "restart", label: "RESTART", x: bx, y: 390, w: 280, h: 54, action: () => startNewGame(selectedLevelIdx) },
+        { id: "menu", label: "MAIN MENU", x: bx, y: 460, w: 280, h: 54, action: () => { gameState = STATE.MENU; menuFocusIdx = 0; } },
+      ];
+    }
+    return [];
+  }
+
   function update(dt) {
     elapsed += dt;
 
@@ -196,11 +286,25 @@
       if (c.x - c.w > WIDTH) c.x = -c.w;
     }
 
-    if (gameState !== STATE.PLAYING) return;
+    // Animate lighthouse beam gently on menu screens
+    if (gameState === STATE.MENU || gameState === STATE.LEVEL_SELECT || gameState === STATE.INSTRUCTIONS) {
+      capstan.angle = 0.22 + Math.sin(elapsed * 0.65) * 0.45;
+      capstan.wheelRotation += dt * 0.8;
+      capstan.beamSpread = 0.21;
+      capstan.focusing = false;
+      activeButtons = getButtonsForState();
+      return;
+    }
+
+    if (gameState === STATE.PAUSED || gameState === STATE.GAMEOVER) {
+      activeButtons = getButtonsForState();
+      return;
+    }
+
+    activeButtons = [];
 
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 25);
 
-    // Capstan rotation control
     const turnSpeed = 1.65;
     let manualTurn = 0;
     if (keys["ArrowLeft"] || keys["KeyA"]) manualTurn -= 1;
@@ -222,11 +326,9 @@
       capstan.angularVel *= Math.pow(0.02, dt);
     }
 
-    // Clamp beam to seaward arc
     capstan.angle = Math.max(-0.35, Math.min(0.85, capstan.angle));
     capstan.wheelRotation += capstan.angularVel * dt * 3.5;
 
-    // Focus / boost Fresnel beam
     const wantsFocus = Boolean(keys["Space"] || mouse.down);
     if (wantsFocus && capstan.focus > 2) {
       capstan.focusing = true;
@@ -239,7 +341,6 @@
     capstan.beamSpread = capstan.focusing ? 0.13 : 0.22;
     const guideMultiplier = capstan.focusing ? 2.1 : 1.0;
 
-    // Spawn ships
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
       spawnShip();
@@ -247,13 +348,11 @@
       spawnTimer = baseInterval + Math.random() * 1.1;
     }
 
-    // Update ships
     for (let i = ships.length - 1; i >= 0; i--) {
       const s = ships[i];
       s.x += s.vx * dt;
       s.bobPhase += dt * 2.5;
 
-      // Check if ship is inside Fresnel beam
       const dx = s.x - LIGHTHOUSE.beamOriginX;
       const dy = s.y - LIGHTHOUSE.beamOriginY;
       const dist = Math.hypot(dx, dy);
@@ -284,33 +383,29 @@
         }
       }
 
-      // If guided, ship turns safely seaward (moves right/up-ish or fades out)
       if (s.guided) {
         s.vx = Math.abs(s.vx) * 0.6 + 80;
         if (s.x > WIDTH + 90) {
           ships.splice(i, 1);
           continue;
         }
-      } else {
-        // Check reef collision
-        if (s.x < 335) {
-          lives -= 1;
-          combo = 0;
-          screenShake = 10;
-          spawnParticles(s.x, s.y, "#ff6b6b", 20);
-          addFloatingText(s.x + 20, s.y - 30, "REEF IMPACT!", "#ff6b6b");
-          playTone(130, 0.35, "sawtooth", 0.11);
-          ships.splice(i, 1);
+      } else if (s.x < 335) {
+        lives -= 1;
+        combo = 0;
+        screenShake = 10;
+        spawnParticles(s.x, s.y, "#ff6b6b", 20);
+        addFloatingText(s.x + 20, s.y - 30, "REEF IMPACT!", "#ff6b6b");
+        playTone(130, 0.35, "sawtooth", 0.11);
+        ships.splice(i, 1);
 
-          if (lives <= 0) {
-            gameState = STATE.GAMEOVER;
-          }
-          continue;
+        if (lives <= 0) {
+          gameState = STATE.GAMEOVER;
+          menuFocusIdx = 0;
         }
+        continue;
       }
     }
 
-    // Update particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -319,7 +414,6 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
-    // Update floating texts
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
       ft.y -= 28 * dt;
@@ -329,7 +423,6 @@
   }
 
   function drawSkyAndSea() {
-    // Night coastal sky
     const skyGrad = ctx.createLinearGradient(0, 0, 0, 440);
     skyGrad.addColorStop(0, "#050d17");
     skyGrad.addColorStop(0.6, "#0c2238");
@@ -337,7 +430,6 @@
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, WIDTH, 440);
 
-    // Stars
     for (const st of stars) {
       const alpha = 0.45 + 0.45 * Math.sin(elapsed * 2 + st.twinkle);
       ctx.fillStyle = `rgba(235, 245, 255, ${alpha.toFixed(2)})`;
@@ -346,7 +438,7 @@
       ctx.fill();
     }
 
-    // Moon
+    // Moon & reflection
     ctx.fillStyle = "rgba(255, 244, 214, 0.9)";
     ctx.beginPath();
     ctx.arc(1060, 105, 34, 0, Math.PI * 2);
@@ -356,7 +448,6 @@
     ctx.arc(1060, 105, 58, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clouds
     ctx.fillStyle = "rgba(18, 44, 68, 0.55)";
     for (const c of clouds) {
       ctx.beginPath();
@@ -364,7 +455,6 @@
       ctx.fill();
     }
 
-    // Ocean
     const seaGrad = ctx.createLinearGradient(0, 430, 0, HEIGHT);
     seaGrad.addColorStop(0, "#0b2b42");
     seaGrad.addColorStop(0.4, "#082032");
@@ -372,7 +462,14 @@
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 430, WIDTH, HEIGHT - 430);
 
-    // Animated wave crests
+    // Moonlit shimmer on water
+    for (let i = 0; i < 7; i++) {
+      const ry = 450 + i * 32;
+      const rw = 44 - i * 4 + Math.sin(elapsed * 2 + i) * 6;
+      ctx.fillStyle = `rgba(255, 244, 214, ${0.14 - i * 0.015})`;
+      ctx.fillRect(1060 - rw / 2, ry, rw, 3);
+    }
+
     ctx.strokeStyle = "rgba(142, 202, 230, 0.18)";
     ctx.lineWidth = 2;
     for (let row = 0; row < 6; row++) {
@@ -388,7 +485,6 @@
   }
 
   function drawCoastAndLighthouse() {
-    // Rocky cliff on left
     ctx.fillStyle = "#16202a";
     ctx.beginPath();
     ctx.moveTo(0, 720);
@@ -400,7 +496,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Reefs
     for (const r of REEFS) {
       ctx.fillStyle = "#22303c";
       ctx.beginPath();
@@ -413,7 +508,6 @@
       ctx.stroke();
     }
 
-    // Lighthouse tower
     const lx = LIGHTHOUSE.x;
     const by = LIGHTHOUSE.baseY;
     const ty = LIGHTHOUSE.y;
@@ -427,7 +521,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Red coastal stripes
     ctx.fillStyle = "#c94a4a";
     ctx.beginPath();
     ctx.moveTo(lx - 31, by - 75);
@@ -437,24 +530,20 @@
     ctx.closePath();
     ctx.fill();
 
-    // Lantern gallery
     ctx.fillStyle = "#243b53";
     ctx.fillRect(lx - 28, ty + 14, 56, 10);
 
-    // Fresnel lantern room
     ctx.fillStyle = "rgba(255, 225, 130, 0.28)";
     ctx.fillRect(lx - 20, ty - 18, 40, 32);
     ctx.strokeStyle = "#c99a49";
     ctx.lineWidth = 2;
     ctx.strokeRect(lx - 20, ty - 18, 40, 32);
 
-    // Roof dome
     ctx.fillStyle = "#1f2933";
     ctx.beginPath();
     ctx.arc(lx, ty - 18, 22, Math.PI, 0);
     ctx.fill();
 
-    // Capstan wheel indicator on tower base
     const wx = lx;
     const wy = by - 36;
     ctx.save();
@@ -497,7 +586,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Fresnel lens core glow
     ctx.fillStyle = capstan.focusing ? "#fff3b0" : "#ffd166";
     ctx.beginPath();
     ctx.arc(ox, oy, capstan.focusing ? 11 : 8, 0, Math.PI * 2);
@@ -512,7 +600,6 @@
       ctx.translate(s.x, bobY);
       ctx.scale(s.size, s.size);
 
-      // Hull
       ctx.fillStyle = s.guided ? "#70e000" : s.color;
       ctx.beginPath();
       ctx.moveTo(-28, 0);
@@ -522,11 +609,9 @@
       ctx.closePath();
       ctx.fill();
 
-      // Cabin
       ctx.fillStyle = "#f1faee";
       ctx.fillRect(-10, -12, 18, 12);
 
-      // Mast & navigation light
       ctx.strokeStyle = "#cbd5e1";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -541,7 +626,6 @@
 
       ctx.restore();
 
-      // Guidance progress bar when lit
       if (!s.guided && s.guideProgress > 0) {
         const pct = Math.min(1, s.guideProgress / s.guideNeed);
         ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
@@ -554,8 +638,7 @@
 
   function drawParticlesAndText() {
     for (const p of particles) {
-      const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -574,7 +657,6 @@
   }
 
   function drawHUD() {
-    // Top-left stats bar
     ctx.fillStyle = "rgba(7, 19, 30, 0.72)";
     ctx.fillRect(20, 18, 420, 54);
     ctx.strokeStyle = "rgba(201, 154, 73, 0.45)";
@@ -590,14 +672,13 @@
     ctx.font = "14px Segoe UI, sans-serif";
     ctx.fillText(`WAVE ${wave}  •  GUIDED ${shipsGuided}  •  BEST ${highScore}`, 36, 63);
 
-    // Top-right lives & focus meter
     ctx.fillStyle = "rgba(7, 19, 30, 0.72)";
     ctx.fillRect(WIDTH - 320, 18, 300, 54);
     ctx.strokeRect(WIDTH - 320, 18, 300, 54);
 
     ctx.fillStyle = "#e8f1f5";
     ctx.font = "bold 14px Segoe UI, sans-serif";
-    ctx.fillText(`COASTAL SAFETY:`, WIDTH - 304, 40);
+    ctx.fillText("COASTAL SAFETY:", WIDTH - 304, 40);
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = i < lives ? "#ff6b6b" : "rgba(255,255,255,0.15)";
       ctx.beginPath();
@@ -605,7 +686,6 @@
       ctx.fill();
     }
 
-    // Focus bar
     ctx.fillStyle = "#93b0c4";
     ctx.font = "12px Segoe UI, sans-serif";
     ctx.fillText("LENS FOCUS", WIDTH - 304, 62);
@@ -615,22 +695,95 @@
     ctx.fillRect(WIDTH - 215, 52, 175 * (capstan.focus / 100), 10);
   }
 
-  function drawOverlay(title, subtitle, actionText) {
-    ctx.fillStyle = "rgba(4, 11, 18, 0.72)";
+  function drawButtons() {
+    activeButtons.forEach((btn, idx) => {
+      const focused = idx === menuFocusIdx;
+      ctx.save();
+      ctx.fillStyle = focused ? "rgba(201, 154, 73, 0.28)" : "rgba(10, 26, 42, 0.86)";
+      ctx.strokeStyle = focused ? "#ffd166" : "rgba(201, 154, 73, 0.5)";
+      ctx.lineWidth = focused ? 2.5 : 1.5;
+
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = focused ? "#ffd166" : "#e8f1f5";
+      ctx.font = "bold 18px Segoe UI, sans-serif";
+      ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + (btn.sub ? 27 : btn.h / 2 + 6));
+
+      if (btn.sub) {
+        ctx.fillStyle = "#93b0c4";
+        ctx.font = "13px Segoe UI, sans-serif";
+        ctx.fillText(btn.sub, btn.x + btn.w / 2, btn.y + 48);
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawMenuOverlays() {
+    ctx.fillStyle = "rgba(4, 11, 18, 0.52)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd166";
-    ctx.font = "bold 52px Segoe UI, sans-serif";
-    ctx.fillText(title, WIDTH / 2, HEIGHT / 2 - 55);
 
-    ctx.fillStyle = "#e8f1f5";
-    ctx.font = "20px Segoe UI, sans-serif";
-    ctx.fillText(subtitle, WIDTH / 2, HEIGHT / 2);
+    if (gameState === STATE.MENU) {
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 52px Segoe UI, sans-serif";
+      ctx.fillText("G1167 FRESNEL CAPSTAN", WIDTH / 2, 175);
 
-    ctx.fillStyle = "#8ecae6";
-    ctx.font = "bold 22px Segoe UI, sans-serif";
-    ctx.fillText(actionText, WIDTH / 2, HEIGHT / 2 + 65);
+      ctx.fillStyle = "#93b0c4";
+      ctx.font = "19px Segoe UI, sans-serif";
+      ctx.fillText("Coastal Lighthouse Command  •  Use ↑/↓ + Enter or Mouse", WIDTH / 2, 220);
+
+      drawButtons();
+    } else if (gameState === STATE.LEVEL_SELECT) {
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 40px Segoe UI, sans-serif";
+      ctx.fillText("SELECT COASTAL SECTOR", WIDTH / 2, 165);
+      drawButtons();
+    } else if (gameState === STATE.INSTRUCTIONS) {
+      ctx.fillStyle = "rgba(9, 23, 36, 0.9)";
+      ctx.strokeStyle = "rgba(201, 154, 73, 0.6)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 340, 120, 680, 420, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 36px Segoe UI, sans-serif";
+      ctx.fillText("LIGHTHOUSE INSTRUCTIONS", WIDTH / 2, 175);
+
+      const lines = [
+        "• Rotate the Fresnel Capstan with A/D, ←/→, or by aiming with the Mouse.",
+        "• Hold SPACE or Left Click to focus the beam for 2× guidance speed.",
+        "• Keep the golden beam on incoming vessels until their bar fills.",
+        "• Guided ships turn safely seaward; unguided ships crash on the reefs.",
+        "• Press P to Pause, M to Mute Audio, and ESC to return to Menu.",
+      ];
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#e8f1f5";
+      ctx.font = "18px Segoe UI, sans-serif";
+      lines.forEach((line, i) => {
+        ctx.fillText(line, WIDTH / 2 - 295, 245 + i * 52);
+      });
+      drawButtons();
+    } else if (gameState === STATE.PAUSED) {
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 46px Segoe UI, sans-serif";
+      ctx.fillText("CAPSTAN PAUSED", WIDTH / 2, 235);
+      drawButtons();
+    } else if (gameState === STATE.GAMEOVER) {
+      ctx.fillStyle = "#ff6b6b";
+      ctx.font = "bold 48px Segoe UI, sans-serif";
+      ctx.fillText("COASTLINE BREACHED", WIDTH / 2, 235);
+      ctx.fillStyle = "#e8f1f5";
+      ctx.font = "22px Segoe UI, sans-serif";
+      ctx.fillText(`Final Score: ${score}   •   Vessels Guided: ${shipsGuided}`, WIDTH / 2, 290);
+      drawButtons();
+    }
   }
 
   function render() {
@@ -644,24 +797,15 @@
     drawSkyAndSea();
     drawFresnelBeam();
     drawCoastAndLighthouse();
-    drawShips();
-    drawParticlesAndText();
-    drawHUD();
 
-    if (gameState === STATE.MENU) {
-      drawOverlay(
-        "G1167 FRESNEL CAPSTAN",
-        "Rotate the lighthouse beam to guide vessels safely past the coastal reefs.",
-        "Press SPACE or Click to Start"
-      );
-    } else if (gameState === STATE.PAUSED) {
-      drawOverlay("PAUSED", "The capstan rests.", "Press P to Resume");
-    } else if (gameState === STATE.GAMEOVER) {
-      drawOverlay(
-        "COASTLINE BREACHED",
-        `Final Score: ${score}  •  Vessels Guided: ${shipsGuided}`,
-        "Press SPACE or Click to Play Again"
-      );
+    if (gameState === STATE.PLAYING || gameState === STATE.PAUSED || gameState === STATE.GAMEOVER) {
+      drawShips();
+      drawParticlesAndText();
+      drawHUD();
+    }
+
+    if (isMenuScreen(gameState)) {
+      drawMenuOverlays();
     }
 
     ctx.restore();
@@ -675,18 +819,55 @@
     requestAnimationFrame(loop);
   }
 
-  // Event listeners
-  window.addEventListener("keydown", (e) => {
-    keys[e.code] = true;
-    if (e.code === "Space") {
+  function handleMenuKey(e) {
+    if (!activeButtons.length) return false;
+    if (e.code === "ArrowDown" || e.code === "KeyS") {
+      e.preventDefault();
+      menuFocusIdx = (menuFocusIdx + 1) % activeButtons.length;
+      playTone(320, 0.05, "sine", 0.04);
+      return true;
+    }
+    if (e.code === "ArrowUp" || e.code === "KeyW") {
+      e.preventDefault();
+      menuFocusIdx = (menuFocusIdx - 1 + activeButtons.length) % activeButtons.length;
+      playTone(320, 0.05, "sine", 0.04);
+      return true;
+    }
+    if (e.code === "Enter" || e.code === "Space") {
       e.preventDefault();
       ensureAudio();
-      if (gameState === STATE.MENU || gameState === STATE.GAMEOVER) {
-        resetGame();
+      activeButtons[menuFocusIdx]?.action();
+      return true;
+    }
+    if (e.code === "Escape" || e.code === "Backspace") {
+      e.preventDefault();
+      if (gameState === STATE.LEVEL_SELECT || gameState === STATE.INSTRUCTIONS) {
+        gameState = STATE.MENU;
+        menuFocusIdx = 0;
+        return true;
+      }
+      if (gameState === STATE.PAUSED) {
+        gameState = STATE.PLAYING;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  window.addEventListener("keydown", (e) => {
+    keys[e.code] = true;
+
+    if (isMenuScreen(gameState)) {
+      if (handleMenuKey(e)) return;
+    }
+
+    if (e.code === "KeyP" || (e.code === "Escape" && gameState === STATE.PLAYING)) {
+      if (gameState === STATE.PLAYING) {
+        gameState = STATE.PAUSED;
+        menuFocusIdx = 0;
+      } else if (gameState === STATE.PAUSED) {
         gameState = STATE.PLAYING;
       }
-    } else if (e.code === "KeyP" && (gameState === STATE.PLAYING || gameState === STATE.PAUSED)) {
-      gameState = gameState === STATE.PLAYING ? STATE.PAUSED : STATE.PLAYING;
     } else if (e.code === "KeyM") {
       muted = !muted;
     }
@@ -701,14 +882,39 @@
     mouse.x = ((e.clientX - rect.left) / rect.width) * WIDTH;
     mouse.y = ((e.clientY - rect.top) / rect.height) * HEIGHT;
     mouse.active = true;
+
+    if (isMenuScreen(gameState)) {
+      let hovering = false;
+      activeButtons.forEach((btn, idx) => {
+        if (
+          mouse.x >= btn.x &&
+          mouse.x <= btn.x + btn.w &&
+          mouse.y >= btn.y &&
+          mouse.y <= btn.y + btn.h
+        ) {
+          menuFocusIdx = idx;
+          hovering = true;
+        }
+      });
+      canvas.style.cursor = hovering ? "pointer" : "default";
+    } else {
+      canvas.style.cursor = "crosshair";
+    }
   });
 
-  canvas.addEventListener("mousedown", () => {
+  canvas.addEventListener("mousedown", (e) => {
     ensureAudio();
     mouse.down = true;
-    if (gameState === STATE.MENU || gameState === STATE.GAMEOVER) {
-      resetGame();
-      gameState = STATE.PLAYING;
+    if (isMenuScreen(gameState)) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ((e.clientX - rect.left) / rect.width) * WIDTH;
+      const my = ((e.clientY - rect.top) / rect.height) * HEIGHT;
+      for (const btn of activeButtons) {
+        if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+          btn.action();
+          break;
+        }
+      }
     }
   });
 

@@ -1030,7 +1030,7 @@
 
     ctx.fillStyle = "#93b0c4";
     ctx.font = "14px Segoe UI, sans-serif";
-    ctx.fillText(`WAVE ${wave}  •  GUIDED ${shipsGuided}  •  BEST ${highScore}`, 36, 63);
+    ctx.fillText(`LVL ${currentLevel}  •  WAVE ${wave}  •  GUIDED ${shipsGuided}  •  BEST ${highScore}`, 36, 63);
 
     ctx.fillStyle = "rgba(7, 19, 30, 0.72)";
     ctx.fillRect(WIDTH - 320, 18, 300, 54);
@@ -1076,9 +1076,10 @@
     ctx.strokeStyle = "rgba(142, 202, 230, 0.45)";
     ctx.strokeRect(WIDTH - 320, 80, 300, 30);
     const arrow = oceanCurrent.dir > 0 ? "→ SEAWARD" : "← HARBORWARD";
+    const fogLabel = currentLevel === 1 ? "CLEAR" : currentLevel === 2 ? "MODERATE" : "LOW";
     ctx.fillStyle = oceanCurrent.dir > 0 ? "#ffb703" : "#8ecae6";
-    ctx.font = "bold 13px Segoe UI, sans-serif";
-    ctx.fillText(`CURRENT: ${oceanCurrent.label} ${arrow}`, WIDTH - 304, 100);
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(`CURRENT: ${oceanCurrent.label} ${arrow}  •  FOG: ${fogLabel}`, WIDTH - 308, 100);
 
     // Level 1 guided objective banner
     if (currentLevel === 1) {

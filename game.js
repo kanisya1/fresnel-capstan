@@ -42,7 +42,14 @@
   let score = 0;
   let highScore = Number(localStorage.getItem("g1167_highscore") || 0);
   let unlockedLevel = Number(localStorage.getItem("g1167_unlocked") || 1);
+  let totalCollectibles = Number(localStorage.getItem("g1167_collectibles") || 0);
+  let bonusPoints = Number(localStorage.getItem("g1167_bonus") || 0);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  let dailyClaimed = localStorage.getItem("g1167_daily") === todayStr;
   let bargeSpawnTimeout = null;
+  let levelTimer = 90;
+  let calmTideTimer = 0;
+  let collectibles = [];
   let lives = 3;
   let wave = 1;
   let currentLevel = 1;
@@ -162,6 +169,12 @@
     combo = 0;
     screenShake = 0;
     lastWarningTime = 0;
+    levelTimer = currentLevel === 1 ? 90 : currentLevel === 2 ? 110 : currentLevel === 3 ? 125 : 150;
+    calmTideTimer = 0;
+    collectibles = [
+      { x: 640, y: 495, collected: false, phase: 0 },
+      { x: 880, y: 575, collected: false, phase: 1.5 },
+    ];
     ships = [];
     particles = [];
     floatingTexts = [];
@@ -276,12 +289,30 @@
   function getButtonsForState() {
     if (gameState === STATE.MENU) {
       const bx = WIDTH / 2 - 150;
-      return [
-        { id: "play", label: "PLAY", x: bx, y: 295, w: 300, h: 54, action: () => startNewGame(selectedLevelIdx) },
-        { id: "level", label: `LEVEL SELECT  (${LEVELS[selectedLevelIdx].name})`, x: bx, y: 365, w: 300, h: 54, action: () => { gameState = STATE.LEVEL_SELECT; menuFocusIdx = selectedLevelIdx; } },
-        { id: "instructions", label: "INSTRUCTIONS", x: bx, y: 435, w: 300, h: 54, action: () => { gameState = STATE.INSTRUCTIONS; menuFocusIdx = 0; } },
-        { id: "restart", label: "RESTART", x: bx, y: 505, w: 300, h: 54, action: () => startNewGame(0) },
+      const btns = [
+        { id: "play", label: "PLAY", x: bx, y: 270, w: 300, h: 50, action: () => startNewGame(selectedLevelIdx) },
+        { id: "level", label: `LEVEL SELECT  (${LEVELS[selectedLevelIdx].name})`, x: bx, y: 334, w: 300, h: 50, action: () => { gameState = STATE.LEVEL_SELECT; menuFocusIdx = selectedLevelIdx; } },
+        { id: "instructions", label: "INSTRUCTIONS", x: bx, y: 398, w: 300, h: 50, action: () => { gameState = STATE.INSTRUCTIONS; menuFocusIdx = 0; } },
+        {
+          id: "daily",
+          label: dailyClaimed ? "DAILY REWARD: CLAIMED ✓" : "CLAIM DAILY REWARD (+500)",
+          x: bx,
+          y: 462,
+          w: 300,
+          h: 50,
+          action: () => {
+            if (!dailyClaimed) {
+              dailyClaimed = true;
+              localStorage.setItem("g1167_daily", todayStr);
+              bonusPoints += 500;
+              localStorage.setItem("g1167_bonus", String(bonusPoints));
+              playTone(659.25, 0.2, "triangle", 0.1);
+            }
+          },
+        },
+        { id: "restart", label: "RESTART", x: bx, y: 526, w: 300, h: 50, action: () => startNewGame(0) },
       ];
+      return btns;
     }
     if (gameState === STATE.LEVEL_SELECT) {
       const btns = LEVELS.map((lvl, idx) => {
@@ -377,6 +408,35 @@
 
     activeButtons = [];
 
+    // Level countdown timer
+    levelTimer = Math.max(0, levelTimer - dt);
+    if (levelTimer <= 0) {
+      gameState = STATE.GAMEOVER;
+      menuFocusIdx = 0;
+      return;
+    }
+    if (calmTideTimer > 0) calmTideTimer = Math.max(0, calmTideTimer - dt);
+
+    // Collectibles swept by Fresnel beam
+    for (const col of collectibles) {
+      if (col.collected) continue;
+      col.phase += dt * 3;
+      const dx = col.x - LIGHTHOUSE.beamOriginX;
+      const dy = col.y - LIGHTHOUSE.beamOriginY;
+      const dist = Math.hypot(dx, dy);
+      const angleDiff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - capstan.angle));
+      if (dist < capstan.beamLength && angleDiff <= capstan.beamSpread) {
+        col.collected = true;
+        totalCollectibles += 1;
+        bonusPoints += 75;
+        score += 75;
+        localStorage.setItem("g1167_collectibles", String(totalCollectibles));
+        localStorage.setItem("g1167_bonus", String(bonusPoints));
+        addFloatingText(col.x, col.y - 16, "+75 ★ SEA STAR!", "#ffd166");
+        playTone(740, 0.14, "sine", 0.09);
+      }
+    }
+
     if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 25);
 
     const turnSpeed = 1.65;
@@ -441,7 +501,7 @@
         "#8ecae6"
       );
     }
-    const targetCurrentForce = oceanCurrent.dir * oceanCurrent.strength;
+    const targetCurrentForce = oceanCurrent.dir * oceanCurrent.strength * (calmTideTimer > 0 ? 0.45 : 1.0);
     oceanCurrent.force += (targetCurrentForce - oceanCurrent.force) * Math.min(1, dt * 2.5);
 
     // Update Heavy Barge & Capstan Hauling Mechanics
@@ -1078,13 +1138,9 @@
 
     ctx.fillStyle = "#e8f1f5";
     ctx.font = "bold 14px Segoe UI, sans-serif";
-    ctx.fillText("COASTAL SAFETY:", WIDTH - 304, 40);
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i < lives ? "#ff6b6b" : "rgba(255,255,255,0.15)";
-      ctx.beginPath();
-      ctx.arc(WIDTH - 145 + i * 24, 35, 7, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const mins = Math.floor(levelTimer / 60);
+    const secs = String(Math.floor(levelTimer % 60)).padStart(2, "0");
+    ctx.fillText(`❤️ ${lives}   TIME ${mins}:${secs}`, WIDTH - 304, 40);
 
     ctx.fillStyle = "#93b0c4";
     ctx.font = "12px Segoe UI, sans-serif";
@@ -1121,7 +1177,19 @@
     ctx.font = "bold 12px Segoe UI, sans-serif";
     ctx.fillText(`CURRENT: ${oceanCurrent.label} ${arrow}  •  FOG: ${fogLabel}`, WIDTH - 308, 100);
 
-    // Level 1 guided objective banner
+    // Power-Ups & Collectibles bar
+    ctx.fillStyle = "rgba(7, 19, 30, 0.78)";
+    ctx.fillRect(20, 116, 420, 26);
+    ctx.strokeStyle = "rgba(201, 154, 73, 0.4)";
+    ctx.strokeRect(20, 116, 420, 26);
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `★ ${totalCollectibles}  •  BONUS: ${bonusPoints}  •  [B] SURGE FOCUS  •  [N] CALM TIDE`,
+      32,
+      133
+    );
     if (currentLevel === 1) {
       const objText = !ratchetEngaged
         ? "LEVEL 1 OBJECTIVE: Press [R] to Engage Ratchet Chain"
@@ -1259,6 +1327,13 @@
 
     if (gameState === STATE.PLAYING || gameState === STATE.PAUSED || gameState === STATE.GAMEOVER) {
       drawBarge();
+      for (const col of collectibles) {
+        if (col.collected) continue;
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "bold 20px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("★", col.x, col.y + Math.sin(col.phase) * 4);
+      }
       drawShips();
       drawSeaFog();
       drawParticlesAndText();
@@ -1343,6 +1418,18 @@
       } else if (e.code === "KeyQ") {
         const count = currentLevel === 1 ? 2 : ANCHORS.length;
         selectedAnchorIdx = (selectedAnchorIdx - 1 + count) % count;
+      } else if (e.code === "KeyB" && totalCollectibles >= 1) {
+        totalCollectibles -= 1;
+        capstan.focus = 100;
+        localStorage.setItem("g1167_collectibles", String(totalCollectibles));
+        addFloatingText(LIGHTHOUSE.x, LIGHTHOUSE.y - 30, "SURGE FOCUS!", "#ffd166");
+        playTone(620, 0.12, "triangle", 0.08);
+      } else if (e.code === "KeyN" && totalCollectibles >= 1) {
+        totalCollectibles -= 1;
+        calmTideTimer = 8;
+        localStorage.setItem("g1167_collectibles", String(totalCollectibles));
+        addFloatingText(WIDTH / 2, 160, "CALM TIDE ACTIVE (8s)!", "#8ecae6");
+        playTone(540, 0.14, "sine", 0.08);
       } else if (e.code === "KeyR" || e.code === "KeyF") {
         ratchetEngaged = !ratchetEngaged;
         const anc = ANCHORS[selectedAnchorIdx];

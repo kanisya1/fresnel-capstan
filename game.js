@@ -80,6 +80,9 @@
 
   let stars = [];
   let clouds = [];
+  let rainDrops = [];
+  let lightningAlpha = 0;
+  let lightningTimer = 7;
   let ships = [];
   let barge = null;
   let particles = [];
@@ -152,6 +155,13 @@
       w: 160 + Math.random() * 120,
       h: 28 + Math.random() * 18,
       speed: 6 + Math.random() * 8,
+    }));
+
+    rainDrops = Array.from({ length: 75 }, () => ({
+      x: Math.random() * WIDTH,
+      y: Math.random() * HEIGHT,
+      len: 12 + Math.random() * 14,
+      speed: 420 + Math.random() * 180,
     }));
   }
 
@@ -391,6 +401,25 @@
     for (const c of clouds) {
       c.x += c.speed * dt;
       if (c.x - c.w > WIDTH) c.x = -c.w;
+    }
+
+    if (currentLevel >= 2) {
+      for (const r of rainDrops) {
+        r.x -= r.speed * 0.22 * dt;
+        r.y += r.speed * dt;
+        if (r.y > HEIGHT) {
+          r.y = -20;
+          r.x = Math.random() * (WIDTH + 120);
+        }
+      }
+    }
+    if (lightningAlpha > 0) lightningAlpha = Math.max(0, lightningAlpha - dt * 2.5);
+    if (currentLevel >= 3 && gameState === STATE.PLAYING) {
+      lightningTimer -= dt;
+      if (lightningTimer <= 0) {
+        lightningAlpha = 0.28;
+        lightningTimer = 7 + Math.random() * 8;
+      }
     }
 
     // Animate lighthouse beam gently on menu screens
@@ -1374,6 +1403,22 @@
       }
       drawShips();
       drawSeaFog();
+      if (currentLevel >= 2) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(180, 215, 240, 0.25)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (const r of rainDrops) {
+          ctx.moveTo(r.x, r.y);
+          ctx.lineTo(r.x - r.len * 0.22, r.y + r.len);
+        }
+        ctx.stroke();
+        if (lightningAlpha > 0) {
+          ctx.fillStyle = `rgba(220, 238, 255, ${lightningAlpha.toFixed(2)})`;
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        }
+        ctx.restore();
+      }
       drawParticlesAndText();
       drawHUD();
     }
@@ -1429,6 +1474,9 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
     keys[e.code] = true;
 
     if (isMenuScreen(gameState)) {

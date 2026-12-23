@@ -49,6 +49,7 @@
   let bargeSpawnTimeout = null;
   let levelTimer = 90;
   let calmTideTimer = 0;
+  let tensionOverloadTimer = 0;
   let collectibles = [];
   let lives = 3;
   let wave = 1;
@@ -171,6 +172,7 @@
     lastWarningTime = 0;
     levelTimer = currentLevel === 1 ? 90 : currentLevel === 2 ? 110 : currentLevel === 3 ? 125 : 150;
     calmTideTimer = 0;
+    tensionOverloadTimer = 0;
     collectibles = [
       { x: 640, y: 495, collected: false, phase: 0 },
       { x: 880, y: 575, collected: false, phase: 1.5 },
@@ -509,20 +511,35 @@
       barge.bobPhase += dt * 2.2;
       barge.tilt = Math.sin(barge.bobPhase * 0.7) * 0.035;
 
-      // Hauling force: requires ratchet engaged + capstan rotation or focus
+      // Realistic force, momentum, water drag & chain tension physics
       const haulingActive = Math.abs(capstan.angularVel) > 0.2 || capstan.focusing;
-      const resistance = barge.weight / 120;
+      const mass = barge.weight / 100;
       const stability = ANCHORS[selectedAnchorIdx].stability;
-      let targetVx = oceanCurrent.force; // ocean current pushes barge
+      let pullForce = 0;
 
       if (haulingActive && !barge.docked) {
         if (ratchetEngaged) {
-          const basePull = capstan.focusing ? 84 : 50;
-          targetVx = oceanCurrent.force - (basePull * stability) / resistance;
-          barge.tension = Math.min(1, barge.tension + dt * 2.5);
-          chainStatusText = capstan.focusing ? "HAULING (BOOST)" : "HAULING";
+          const basePull = capstan.focusing ? 165 : 105;
+          pullForce = -basePull * stability;
+          const tensionLoad = (capstan.focusing ? 0.55 : 0.3) * (mass / stability);
+          barge.tension = Math.min(1, barge.tension + dt * tensionLoad);
+          chainStatusText = barge.tension > 0.85 ? "OVERLOAD!" : capstan.focusing ? "HAULING (BOOST)" : "HAULING";
+
+          if (currentLevel >= 2 && barge.tension >= 0.98) {
+            tensionOverloadTimer += dt;
+            if (tensionOverloadTimer > 1.1) {
+              ratchetEngaged = false;
+              tensionOverloadTimer = 0;
+              barge.vx += 45;
+              barge.tension = 0.2;
+              screenShake = 6;
+              addFloatingText(barge.x, barge.y - 45, "CHAIN SLIPPED! RE-ENGAGE (R)", "#ff6b6b");
+              playTone(140, 0.22, "sawtooth", 0.09);
+            }
+          } else {
+            tensionOverloadTimer = Math.max(0, tensionOverloadTimer - dt * 1.5);
+          }
         } else {
-          targetVx = 16;
           barge.tension = Math.max(0, barge.tension - dt * 2.5);
           chainStatusText = "DISENGAGED";
           if (elapsed - lastWarningTime > 1.8) {
@@ -532,12 +549,15 @@
           }
         }
       } else {
-        barge.tension = Math.max(0, barge.tension - dt * 2.0);
+        barge.tension = Math.max(0, barge.tension - dt * 1.8);
+        tensionOverloadTimer = Math.max(0, tensionOverloadTimer - dt * 2.0);
         chainStatusText = ratchetEngaged ? "ENGAGED" : "RELEASED";
       }
 
-      // Smooth velocity interpolation
-      barge.vx += (targetVx - barge.vx) * Math.min(1, dt * 6);
+      const currentForce = oceanCurrent.force * 1.25;
+      const waterDrag = -barge.vx * 1.85;
+      const ax = (pullForce + currentForce + waterDrag) / mass;
+      barge.vx += ax * dt;
 
       barge.x = Math.max(barge.dockX, Math.min(1120, barge.x + barge.vx * dt));
 

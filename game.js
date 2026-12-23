@@ -54,6 +54,7 @@
   let lives = 3;
   let wave = 1;
   let currentLevel = 1;
+  let level3BargesRemaining = 2;
   let level4BargesRemaining = 3;
   let shipsGuided = 0;
   let combo = 0;
@@ -175,6 +176,7 @@
     lives = 3;
     wave = lvl.wave;
     currentLevel = levelIdx + 1;
+    level3BargesRemaining = 2;
     level4BargesRemaining = 3;
     shipsGuided = 0;
     combo = 0;
@@ -613,13 +615,18 @@
           localStorage.setItem("g1167_unlocked", String(unlockedLevel));
           oceanCurrent.timer = 7;
         } else if (currentLevel === 3) {
-          addFloatingText(WIDTH / 2, 180, "LEVEL 3 COMPLETE! FINAL STAGE: LEVEL 4", "#ffd166");
-          currentLevel = 4;
-          wave = 4;
-          unlockedLevel = Math.max(unlockedLevel, 4);
-          localStorage.setItem("g1167_unlocked", String(unlockedLevel));
-          level4BargesRemaining = 3;
-          oceanCurrent.timer = 6;
+          level3BargesRemaining -= 1;
+          if (level3BargesRemaining > 0) {
+            addFloatingText(barge.x, barge.y - 45, `BARGE DOCKED! ${level3BargesRemaining} LEFT`, "#70e000");
+          } else {
+            addFloatingText(WIDTH / 2, 180, "LEVEL 3 COMPLETE! FINAL STAGE: LEVEL 4", "#ffd166");
+            currentLevel = 4;
+            wave = 4;
+            unlockedLevel = Math.max(unlockedLevel, 4);
+            localStorage.setItem("g1167_unlocked", String(unlockedLevel));
+            level4BargesRemaining = 3;
+            oceanCurrent.timer = 6;
+          }
         } else if (currentLevel === 4) {
           level4BargesRemaining -= 1;
           if (level4BargesRemaining <= 0) {
@@ -1282,7 +1289,13 @@
       ctx.fillStyle = "#8ecae6";
       ctx.font = "bold 13px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("LEVEL 3+: Dense Fog & Gale Currents  •  Shift+Click to Reposition Anchors", WIDTH / 2, 40);
+      ctx.fillText(
+        currentLevel === 3
+          ? `LEVEL 3 RESCUE: ${level3BargesRemaining} Barge(s) Left • Dense Fog & Gale Currents • Shift+Click Anchors`
+          : `LEVEL 4 FINAL: ${level4BargesRemaining} Barge(s) Left • Dense Fog & Gale Currents • Shift+Click Anchors`,
+        WIDTH / 2,
+        40
+      );
     }
   }
 

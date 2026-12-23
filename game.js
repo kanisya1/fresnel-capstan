@@ -698,10 +698,18 @@
   function drawSkyAndSea() {
     const skyGrad = ctx.createLinearGradient(0, 0, 0, 440);
     skyGrad.addColorStop(0, "#050d17");
-    skyGrad.addColorStop(0.6, "#0c2238");
-    skyGrad.addColorStop(1, "#163854");
+    skyGrad.addColorStop(0.55, "#0d253d");
+    skyGrad.addColorStop(0.85, "#1b4363");
+    skyGrad.addColorStop(1, "#2a5675");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, WIDTH, 440);
+
+    // Subtle coastal horizon glow
+    const horizonGlow = ctx.createLinearGradient(0, 350, 0, 440);
+    horizonGlow.addColorStop(0, "rgba(255, 180, 100, 0)");
+    horizonGlow.addColorStop(1, "rgba(255, 180, 100, 0.14)");
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, 350, WIDTH, 90);
 
     for (const st of stars) {
       const alpha = 0.45 + 0.45 * Math.sin(elapsed * 2 + st.twinkle);
@@ -979,6 +987,21 @@
   function drawBarge() {
     if (!barge) return;
     const bobY = barge.y + Math.sin(barge.bobPhase) * 3.5;
+
+    // Harbor Dock Target Zone marker on water
+    if (!barge.docked) {
+      const pulse = 0.45 + 0.35 * Math.sin(elapsed * 3.5);
+      ctx.save();
+      ctx.strokeStyle = `rgba(112, 224, 0, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(barge.dockX - 48, barge.y - 26, 96, 52);
+      ctx.fillStyle = "rgba(112, 224, 0, 0.85)";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("DOCK ZONE", barge.dockX, barge.y + 40);
+      ctx.restore();
+    }
 
     // Capstan-to-Barge hauling cable
     const capX = LIGHTHOUSE.x + 16;

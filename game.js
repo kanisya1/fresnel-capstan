@@ -1358,11 +1358,6 @@
 
   function render() {
     ctx.save();
-    if (screenShake > 0) {
-      const sx = (Math.random() - 0.5) * screenShake;
-      const sy = (Math.random() - 0.5) * screenShake;
-      ctx.translate(sx, sy);
-    }
 
     drawSkyAndSea();
     drawFresnelBeam();
